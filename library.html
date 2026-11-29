@@ -22,7 +22,11 @@ select, input { font-size:14px; }
 #lib_status { color:#888888; font-size:12px; margin:4px 0px; }
 #lib_counts { color:#ffcc77; font-size:12px; }
 #lib_list { flex:1; overflow:auto; margin:0 12px 12px 12px; min-height:0; }
-.lib_song { font-size:15px; padding:1px 4px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.lib_song { font-size:15px; padding:1px 4px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; user-select:none; -webkit-user-select:none; }
+.lib_grp { font-size:14px; font-weight:bold; color:#dddddd; background:#2b2b33; border-top:1px solid #3a3a44; padding:3px 6px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; user-select:none; -webkit-user-select:none; }
+.lib_grp:hover { background:#383844; }
+.lib_grp_tog { display:inline-block; width:14px; color:#88ccee; }
+.lib_grp_cnt { font-weight:normal; font-size:12px; color:#999999; margin-left:6px; }
 .lib_song:nth-child(odd) { background:#222222; }
 .lib_song:hover { background:#333333; }
 .lib_song .lib_art { font-size:13px; }
@@ -30,6 +34,25 @@ select, input { font-size:14px; }
 .lib_added { background:#555522 !important; }
 .lib_extra { color:#ccaa99; margin-left:1.5em; }
 #lib_sort { max-width:240px; }
+#lib_panel { display:none; position:fixed; right:14px; bottom:14px; width:214px; padding:6px; box-sizing:border-box; z-index:50; background:#1a1a1a; border:1px solid #555555; border-radius:6px; box-shadow:0 4px 14px rgba(0,0,0,0.7); }
+#lib_panel_close { position:absolute; right:4px; top:4px; cursor:pointer; color:#999999; font-size:13px; font-weight:bold; padding:0 4px; line-height:16px; }
+#lib_panel_close:hover { color:#ffffff; }
+#lib_panel_info { font-size:11px; line-height:1.3; color:#dddddd; margin-bottom:6px; padding-right:18px; max-height:180px; overflow-y:auto; word-break:break-word; }
+#lib_panel_info table { width:100%; border-collapse:collapse; }
+#lib_panel_info td { padding:0 4px 1px 0; vertical-align:top; }
+#lib_panel_info td:first-child { color:#888888; white-space:nowrap; width:1%; }
+#lib_panel_art { display:block; width:200px; height:200px; object-fit:contain; background:#111111; }
+#lib_scan_dlg { display:none; position:fixed; left:0; top:0; right:0; bottom:0; z-index:90; background:rgba(0,0,0,0.75); align-items:center; justify-content:center; }
+#lib_scan_box { width:400px; max-height:80vh; display:flex; flex-direction:column; padding:16px 20px; background:#1a1a1a; border:1px solid #555555; border-radius:8px; }
+#lib_scan_head { display:flex; align-items:center; justify-content:space-between; font-size:15px; color:#dddddd; }
+#lib_scan_links { font-size:12px; color:#88ccee; }
+#lib_scan_links span { cursor:pointer; margin-left:8px; }
+#lib_scan_links span:hover { text-decoration:underline; }
+#lib_scan_list { flex:1; min-height:60px; max-height:50vh; overflow-y:auto; margin:10px 0; padding:6px 8px; background:#111111; border:1px solid #333333; border-radius:4px; }
+.lib_scan_item { display:block; padding:2px 2px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; user-select:none; -webkit-user-select:none; }
+.lib_scan_item:hover { background:#222222; }
+.lib_scan_item input { margin-right:6px; vertical-align:middle; }
+#lib_scan_btns { text-align:right; }
 #lib_overlay { display:none; position:fixed; left:0; top:0; right:0; bottom:0; z-index:100; background:rgba(0,0,0,0.75); align-items:center; justify-content:center; }
 #lib_overlay_box { width:360px; padding:18px 22px; background:#1a1a1a; border:1px solid #555555; border-radius:8px; text-align:center; }
 #lib_overlay_msg { font-size:16px; color:#dddddd; margin-bottom:10px; }
@@ -65,6 +88,7 @@ select, input { font-size:14px; }
 				<option value='folder_song'>folder - song</option>
 				<option value='filename'>filename</option>
 			</select>
+			<span id='btn_lib_all' class="button no_select" style="font-size:12px;padding:4px 6px;">collapse all</span>
 			<span id='btn_lib_scan' class="button no_select" style="font-size:14px;padding:5px 8px;">rescan</span>
 		</div>
 		<div class='lib_bar'>
@@ -81,6 +105,26 @@ select, input { font-size:14px; }
 </div>
 
 <div id='lib_list'></div>
+
+<div id='lib_panel'>
+	<span id='lib_panel_close' class='no_select'>X</span>
+	<div id='lib_panel_info'></div>
+	<img id='lib_panel_art' src='' />
+</div>
+
+<div id='lib_scan_dlg'>
+	<div id='lib_scan_box'>
+		<div id='lib_scan_head'>
+			<span>folders to scan</span>
+			<span id='lib_scan_links' class='no_select'><span id='btn_scan_all'>all</span><span id='btn_scan_none'>none</span></span>
+		</div>
+		<div id='lib_scan_list'></div>
+		<div id='lib_scan_btns'>
+			<span id='btn_scan_cancel' class="button backb no_select" style="font-size:14px;padding:5px 12px;">cancel</span>
+			<span id='btn_scan_go' class="button no_select" style="font-size:14px;padding:5px 12px;margin-left:8px;">finish scan</span>
+		</div>
+	</div>
+</div>
 
 <div id='lib_overlay'>
 	<div id='lib_overlay_box'>

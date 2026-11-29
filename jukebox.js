@@ -155,6 +155,8 @@ function onLoad()
 			//clear current song (also doesn't set as played for station skipping
 			cur_song = null;
 			cur_song_a = null;
+			//new station song will pre-pick at 5s left
+			pre_load_pick=-1;
 		}
 		
 		//drop pending next song from old station
@@ -372,6 +374,7 @@ function onLoad()
 	{	
 		//always stop		
 		stop();
+		pre_load_pick=-1;
 		
 		// //if the song is still there, make it as played
 		// if( cur_song!=null ){
@@ -476,9 +479,10 @@ function onLoad()
 			song_list=json.songlist;
 		
 			get_next_song( function(){
-				//playlist song playing, radio waits as next
+				//playlist playing, only radio next is replaced
 				if( is_pl_song(cur_song) ){  return;  }
-				play_next();
+				//start this station; a waiting playlist does not jump in
+				play_next_rad();
 			});
 		});		 
 	}
@@ -670,7 +674,9 @@ function onLoad()
 		loc_bar.css("background", "hsl("+lbcolor+", 60%, 60%)");
 		//song time and left, same color as bar
 		if( cur_song_d!=null ){
-			song_time.text( "[ "+format_time_hms(cur_song_loc)+" | "+format_time_hms(Math.max(0,song_dur-cur_song_loc))+" ]" );
+			var e = Math.floor(cur_song_loc);
+			var left = Math.max(0, Math.floor(song_dur)-e);
+			song_time.text( "[ "+format_time_hms(e)+" | "+format_time_hms(left)+" ]" );
 			song_time.css("color", "hsl("+lbcolor+", 60%, 60%)");
 		}else{
 			song_time.text("");
@@ -679,20 +685,19 @@ function onLoad()
 		if( is_pl_song(cur_song) ){
 			pl_curtime = pl_playedtime+cur_song_loc;
 			pd_update_time();
-      
-      //if we're near the end of the song and they're more in the play list
-      //  pre-pick and load for smoother transitions
-      if( pre_load_pick<0 && song_dur - cur_song_loc < 5 ){
-        pre_load_pick = pick_next_song();
-        var next_song = playlist[pre_load_pick];	
-        if( next_song && !next_song.bad ){
-          loadSong( next_song.file, function(sound)
-          {
-            next_song.audio = sound;
-          })
-        }
-      }
-		}		
+		}
+
+		//near the end, pre-pick a queued song for a smooth handoff, radio or playlist
+		if( cur_song_d!=null && pl_any_ready() && pre_load_pick<0 && song_dur - cur_song_loc < 5 ){
+			pre_load_pick = pick_next_song();
+			var pick_song = playlist[pre_load_pick];
+			if( pick_song && !pick_song.bad ){
+				loadSong( pick_song.file, function(sound)
+				{
+					pick_song.audio = sound;
+				})
+			}
+		}
 	}
   
   $('#loc_bar_cont').on("click", function(evt) {
@@ -1378,8 +1383,8 @@ function onLoad()
 			song.tags=tags;
 			
 			redraw_playlist();
-			//cuts in over radio or idle
-			if( !is_pl_song(cur_song) && pl_any_ready() ){				
+			//start playlist only when idle, not over a radio song
+			if( !cur_song_a && pl_any_ready() ){				
 				pl_play_next();
 			}
 		});
@@ -1424,8 +1429,8 @@ function onLoad()
 				
 				loads_inflight--;
 				redraw_playlist();
-				//cuts in over radio or idle, only if still playable
-				if( !is_pl_song(cur_song) && pl_any_ready() ){							
+				//start playlist only when idle, not over a radio song
+				if( !cur_song_a && pl_any_ready() ){							
 					pl_play_next();
 				}
 				pl_start_loads();
@@ -1766,8 +1771,10 @@ function onLoad()
 	//artist for same artist checks, blank never matches
 	function song_artist(s)
 	{
-		if( !s || !s.tags || !s.tags.artist ){  return "";  }
-		return String(s.tags.artist).toLowerCase().trim();
+		if( !s ){  return "";  }
+		var a = (s.tags && s.tags.artist) ? s.tags.artist : s.artist;
+		if( !a ){  return "";  }
+		return String(a).toLowerCase().trim();
 	}
 	
 	var song_cols = [ "#dd9999", "#99cc99", "#9999ff", "#dd99ee" ]

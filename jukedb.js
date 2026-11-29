@@ -142,8 +142,9 @@ function jdb_create_tables( db )
 {
 	db.run( "CREATE TABLE IF NOT EXISTS folders (id INTEGER PRIMARY KEY, path TEXT UNIQUE, hidden INTEGER DEFAULT 0)" );
 	db.run( "CREATE TABLE IF NOT EXISTS songs (id INTEGER PRIMARY KEY, folder_id INTEGER, path TEXT UNIQUE, size INTEGER, mtime INTEGER,"
-		+" title TEXT, artist TEXT, album TEXT, year TEXT, track INTEGER, tags_read INTEGER DEFAULT 0, missing INTEGER DEFAULT 0)" );
+		+" title TEXT, artist TEXT, album TEXT, year TEXT, track INTEGER, length REAL, tags_read INTEGER DEFAULT 0, missing INTEGER DEFAULT 0)" );
 	db.run( "CREATE INDEX IF NOT EXISTS songs_folder ON songs(folder_id)" );
+	db.run( "CREATE TABLE IF NOT EXISTS scan_folders (path TEXT PRIMARY KEY)" );
 	jdb_upgrade_tables( db );
 }
 
@@ -152,12 +153,17 @@ function jdb_upgrade_tables( db )
 {
 	var cols = jdb_rows( db, "PRAGMA table_info(songs)" );
 	var has_track = false;
+	var has_length = false;
 	var i;
 	for( i=0; i<cols.length; i++ ){
-		if( cols[i].name=="track" ){  has_track = true;  break;  }
+		if( cols[i].name=="track" ){  has_track = true;  }
+		if( cols[i].name=="length" ){  has_length = true;  }
 	}
 	if( !has_track ){
 		db.run( "ALTER TABLE songs ADD COLUMN track INTEGER" );
+	}
+	if( !has_length ){
+		db.run( "ALTER TABLE songs ADD COLUMN length REAL" );
 	}
 }
 
@@ -228,17 +234,83 @@ function jdb_save( db, main, doneFunc )
 
 // scan ///////////
 
-//walk every folder under main, find song files with size and time
-function jdb_scan( main, progressFunc, doneFunc )
+function jdb_get_scan_folders( db )
+{
+	var rows = jdb_rows( db, "SELECT path FROM scan_folders" );
+	var out = Object.create(null);
+	for( var i=0; i<rows.length; i++ ){  out[rows[i].path] = true;  }
+	return out;
+}
+
+function jdb_set_scan_folders( db, paths )
+{
+	db.run( "BEGIN" );
+	try{
+		db.run( "DELETE FROM scan_folders" );
+		var st = db.prepare( "INSERT INTO scan_folders (path) VALUES (?)" );
+		for( var i=0; i<paths.length; i++ ){  st.run( [ paths[i] ] );  }
+		st.free();
+		db.run( "COMMIT" );
+	}catch( ex ){
+		console.log( "jdb: scan_folders save failed", ex );
+		db.run( "ROLLBACK" );
+	}
+}
+
+//first level folders under main, skipping the app folder and files
+function jdb_top_folders( main, doneFunc )
+{
+	var it = main.values();
+	var tops = [];
+	function step()
+	{
+		it.next().then( function(r)
+		{
+			if( r.done ){
+				tops.sort( function(a, b)
+				{
+					var la = a.name.toLowerCase();
+					var lb = b.name.toLowerCase();
+					if( la<lb ){  return -1;  }
+					if( la>lb ){  return 1;  }
+					return 0;
+				});
+				doneFunc( tops, null );
+				return;
+			}
+			var e = r.value;
+			if( e.kind=="directory" && e.name!=JDB_DIR ){
+				jdb_dirs[e.name] = e;
+				tops.push( { name: e.name, handle: e } );
+			}
+			step();
+		}, function(err)
+		{
+			doneFunc( [], err );
+		});
+	}
+	step();
+}
+
+//walk chosen top folders under main, find song files with size and time
+function jdb_scan( main, tops, progressFunc, doneFunc )
 {
 	var scan = {
 		files: [],	//path, dir, size, mtime
 		dirs: {},	//folders with songs right in them
-		tops: {}	//top folders, true when songs anywhere below
+		tops: {},	//top folders, true when songs anywhere below
+		tops_checked: Object.create(null)
 	};
-	var queue = [ { h: main, path: "" } ];
+	var queue = [];
 	var active = 0;
 	var done = false;
+	for( var i=0; i<tops.length; i++ ){
+		var t = tops[i];
+		jdb_dirs[t.name] = t.handle;
+		scan.tops[t.name] = false;
+		scan.tops_checked[t.name] = true;
+		queue.push( { h: t.handle, path: t.name } );
+	}
 	
 	function pump()
 	{
@@ -331,11 +403,12 @@ function jdb_rows( db, sql, params )
 }
 
 //put a scan into the db, ids stay, lost songs only marked missing
-function jdb_apply_scan( db, scan )
+function jdb_apply_scan( db, scan, hide_tops )
 {
 	var res = { found: scan.files.length, added: 0, changed: 0, lost: 0, back: 0, new_folders: 0 };
 	var folders = {};
-	var rows, i, p, f, o, fid;
+	var fhid = {};
+	var rows, i, p, f, o, fid, slash;
 	var sts = [];
 	
 	function prep( sql )
@@ -348,8 +421,11 @@ function jdb_apply_scan( db, scan )
 	db.run( "BEGIN" );
 	try{
 		//folders, new ones only, top folders with no songs start hidden
-		rows = jdb_rows( db, "SELECT id, path FROM folders" );
-		for( i=0; i<rows.length; i++ ){  folders[rows[i].path] = rows[i].id;  }
+		rows = jdb_rows( db, "SELECT id, path, hidden FROM folders" );
+		for( i=0; i<rows.length; i++ ){
+			folders[rows[i].path] = rows[i].id;
+			fhid[rows[i].path] = rows[i].hidden;
+		}
 		var want = {};
 		for( p in scan.tops ){  want[p] = true;  }
 		for( p in scan.dirs ){  want[p] = true;  }
@@ -359,8 +435,32 @@ function jdb_apply_scan( db, scan )
 			insF.run( [ p, ( scan.tops[p]===false ) ? 1 : 0 ] );
 			res.new_folders++;
 		}
-		rows = jdb_rows( db, "SELECT id, path FROM folders" );
-		for( i=0; i<rows.length; i++ ){  folders[rows[i].path] = rows[i].id;  }
+		rows = jdb_rows( db, "SELECT id, path, hidden FROM folders" );
+		for( i=0; i<rows.length; i++ ){
+			folders[rows[i].path] = rows[i].id;
+			fhid[rows[i].path] = rows[i].hidden;
+		}
+		//rechecked top folders unhide when they have songs
+		var hidF = prep( "UPDATE folders SET hidden=? WHERE id=?" );
+		for( p in scan.tops ){
+			if( scan.tops[p]===true && fhid[p] ){  hidF.run( [ 0, folders[p] ] );  }
+		}
+		//unchecked top folders hide without touching their songs
+		if( hide_tops ){
+			for( i=0; i<hide_tops.length; i++ ){
+				p = hide_tops[i];
+				if( folders[p]!=undefined ){
+					if( !fhid[p] ){  hidF.run( [ 1, folders[p] ] );  }
+				}else{
+					for( var fp in folders ){
+						if( fp.indexOf(p+"/")==0 ){
+							insF.run( [ p, 1 ] );
+							break;
+						}
+					}
+				}
+			}
+		}
 		
 		//songs
 		var old = {};
@@ -393,10 +493,14 @@ function jdb_apply_scan( db, scan )
 		}
 		for( p in old ){
 			o = old[p];
-			if( !seen[o.id] && !o.missing ){
-				lostS.run( [ o.id ] );
-				res.lost++;
+			if( seen[o.id] || o.missing ){  continue;  }
+			//only flag missing inside folders included in this scan
+			if( scan.tops_checked ){
+				slash = p.indexOf("/");
+				if( slash<0 || !scan.tops_checked[ p.substring(0, slash) ] ){  continue;  }
 			}
+			lostS.run( [ o.id ] );
+			res.lost++;
 		}
 		db.run( "COMMIT" );
 	}catch( ex ){
