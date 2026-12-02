@@ -19,7 +19,7 @@ function onLoad()
 	var RETRY_MS = 3000;	//wait before retrying a failed next song
 	var MAX_LOADS = 10;	//max song files loading at once
 	var AUDIO_EXTS = [ "mp3", "m4a", "ogg", "wav", "flac" ];	//dropped files we accept
-	var LIB_WIN_OPTS = "width=900,height=800";	//library window size
+	var LIB_WIN_OPTS = "width=1130,height=800";	//library window size
 	
 	cur_song_d=null;
 	
@@ -105,9 +105,10 @@ function onLoad()
 	var btn_lib = $("#btn_lib");
 	btn_lib.on("mousedown", function()
 	{
-		//already open, just bring it forward
+		//already open, bring it forward and reopen the library
 		if( lib_win && !lib_win.closed ){
 			lib_win.focus();
+			if( lib_win.lib_reopen ){  lib_win.lib_reopen();  }
 		}else{
 			lib_win = window.open( "library.html", "jb_library", LIB_WIN_OPTS );
 		}

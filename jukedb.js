@@ -77,6 +77,56 @@ function jdb_check_perm( handle, mode, ask, doneFunc )
 
 // paths and files ///////////
 
+//Explorer-like name order: punctuation, then digits, then letters, numbers as wholes
+function lib_cmp_explorer( a, b )
+{
+	a = String( a==null ? "" : a );
+	b = String( b==null ? "" : b );
+	var i = 0;
+	var j = 0;
+	var ca, cb, da, db, ia, ib, za, zb, la, lb, k, cla, clb, fa, fb;
+	while( i<a.length && j<b.length ){
+		ca = a.charAt( i );
+		cb = b.charAt( j );
+		da = (ca>="0" && ca<="9");
+		db = (cb>="0" && cb<="9");
+		if( da && db ){
+			ia = i;
+			ib = j;
+			while( i<a.length && a.charAt( i )=="0" ){  i++;  }
+			while( j<b.length && b.charAt( j )=="0" ){  j++;  }
+			za = i;
+			zb = j;
+			while( i<a.length && a.charAt( i )>="0" && a.charAt( i )<="9" ){  i++;  }
+			while( j<b.length && b.charAt( j )>="0" && b.charAt( j )<="9" ){  j++;  }
+			la = i-za;
+			lb = j-zb;
+			if( la!=lb ){  return la<lb ? -1 : 1;  }
+			for( k=0; k<la; k++ ){
+				fa = a.charAt( za+k );
+				fb = b.charAt( zb+k );
+				if( fa!=fb ){  return fa<fb ? -1 : 1;  }
+			}
+			la = i-ia;
+			lb = j-ib;
+			if( la!=lb ){  return la<lb ? -1 : 1;  }
+			continue;
+		}
+		cla = (ca>="0" && ca<="9") ? 2 : (ca.toLowerCase()!=ca.toUpperCase() ? 3 : 1);
+		clb = (cb>="0" && cb<="9") ? 2 : (cb.toLowerCase()!=cb.toUpperCase() ? 3 : 1);
+		if( cla!=clb ){  return cla<clb ? -1 : 1;  }
+		fa = ca.toLowerCase();
+		fb = cb.toLowerCase();
+		if( fa!=fb ){  return fa<fb ? -1 : 1;  }
+		if( ca!=cb ){  return ca<cb ? -1 : 1;  }
+		i++;
+		j++;
+	}
+	if( i<a.length ){  return 1;  }
+	if( j<b.length ){  return -1;  }
+	return 0;
+}
+
 function jdb_is_audio( name )
 {
 	var dot = name.lastIndexOf(".");
