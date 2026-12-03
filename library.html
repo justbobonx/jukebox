@@ -15,6 +15,17 @@
 <link rel='stylesheet' type='text/css' href='jukebox.css' />
 <link rel='stylesheet' type='text/css' href='sidebar.css' />
 <style>
+:root { --sb-track:#1a1a1a; --sb-thumb:#555555; --sb-thumb-hov:#888888; --sb-corner:#1a1a1a; --in-bg:#111111; --in-text:#dddddd; --in-border:#555555; --in-focus:#88ccee; }
+/* dark scrollbars */
+::-webkit-scrollbar { width:12px; height:12px; background:var(--sb-track); }
+::-webkit-scrollbar-track { background:var(--sb-track); }
+::-webkit-scrollbar-thumb { background:var(--sb-thumb); border:2px solid var(--sb-track); border-radius:6px; }
+::-webkit-scrollbar-thumb:hover { background:var(--sb-thumb-hov); }
+::-webkit-scrollbar-button { display:none; width:0; height:0; }
+::-webkit-scrollbar-corner { background:var(--sb-corner); }
+/* dark text boxes, no weight so a class on the box wins */
+:where(input:not([type]), input[type=text], input[type=search], input[type=number], input[type=password], textarea) { background:var(--in-bg); color:var(--in-text); border:1px solid var(--in-border); border-radius:3px; }
+:where(input:not([type]), input[type=text], input[type=search], input[type=number], input[type=password], textarea):focus { outline:none; border-color:var(--in-focus); }
 html, body { height:100%; }
 body { margin:0; color:#dddddd; font-family:Tahoma, Geneva, sans-serif; font-size:14px; display:flex; flex-direction:column; overflow:hidden; }
 select, input { font-size:14px; }
